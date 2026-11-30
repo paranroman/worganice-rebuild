@@ -575,7 +575,9 @@ class _WorkspaceState extends State<Workspace> {
         if (status != null) ...[
           const SizedBox(height: 10),
           Text(
-            '${status == 'Selesai' || status == 'Aktif' ? '✓' : '●'} $status',
+            status == 'Baca saja'
+                ? status
+                : '${status == 'Selesai' || status == 'Aktif' ? '✓' : '●'} $status',
             style: roseLabel.copyWith(
               color: status == 'Batal' || status == 'Nonaktif'
                   ? roseMuted

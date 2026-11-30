@@ -8,7 +8,7 @@ Buka APK, lalu pilih **Masuk sebagai Admin • demo** atau **Masuk sebagai Klien
 
 ## Desain Rose
 
-Build 2 menggunakan desain mobile 390 × 844 dari PDF `Untitled (1).pdf`, dengan `Untitled.pdf` sebagai acuan desktop untuk terminologi dan alur. Palet, tipografi Inter, ilustrasi mawar, radius, kartu, dan navigasi bawah diimplementasikan sebagai widget Flutter. Data demo dan kontrol keluar/muat ulang disesuaikan dengan perilaku aplikasi. Layout mengikuti ukuran perangkat dan area aman Android. Font Inter disertakan sesuai `assets/fonts/OFL-Inter.txt`.
+Build 3 menggunakan desain mobile 390 × 844 dari PDF `Untitled (1).pdf`, dengan `Untitled.pdf` sebagai acuan desktop untuk terminologi dan alur. Palet, tipografi Inter, ilustrasi mawar, radius, kartu, dan navigasi bawah diimplementasikan sebagai widget Flutter. Data demo dan kontrol keluar/muat ulang disesuaikan dengan perilaku aplikasi. Layout mengikuti ukuran perangkat dan area aman Android. Font Inter disertakan sesuai `assets/fonts/OFL-Inter.txt`.
 
 ## Build dan QA
 

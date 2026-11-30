@@ -66,6 +66,7 @@ def main():
     install = adb('install','-r','--no-streaming',args.apk).decode().strip()
     assert 'Success' in install, install
     print('PASS APK installed', flush=True)
+    adb('shell','am','force-stop',PACKAGE)
     launch = adb('shell','am','start','-W','-n',ACTIVITY).decode().strip()
     assert 'Status: ok' in launch, launch
     observe('Selamat datang' if args.rose else 'Coba dengan data contoh')
@@ -116,13 +117,14 @@ def main():
             ('c1', event_a),
             ('c2', event_b),
         ]:
-            screen = observe('Masuk ke Firebase')
-            fields = [n for n in screen if n.get('class') == 'android.widget.EditText']
-            assert len(fields) == 2, 'Expected two Firebase login fields'
-            for field, value in zip(fields, [accounts[role]['email'], accounts[role]['password']]):
-                tap_node(field)
+            observe('Masuk ke Firebase')
+            for is_password, key in [('false','email'),('true','password')]:
+                fields = [n for n in snapshot() if n.get('class') == 'android.widget.EditText' and n.get('password') == is_password]
+                assert len(fields) == 1, f'Expected Firebase {key} field'
+                tap_node(fields[0])
+                value = accounts[role][key]
                 adb('shell', 'input', 'text', value)
-            adb('shell','input','keyevent','4')
+                adb('shell','input','keyevent','4')
             tap('Masuk ke Firebase')
             state = observe(expected, retries=7)
             role_header = 'RUANG ADMIN WO' if role == 'admin' else 'RUANG KLIEN'

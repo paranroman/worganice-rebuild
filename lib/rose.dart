@@ -121,15 +121,6 @@ class RoseHeader extends StatelessWidget {
     ),
     child: Row(
       children: [
-        if (onBack != null)
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: IconButton(
-              onPressed: onBack,
-              tooltip: 'Kembali',
-              icon: const Icon(Icons.arrow_back, size: 20, color: rosePrimary),
-            ),
-          ),
         Expanded(
           child: FittedBox(
             alignment: Alignment.centerLeft,
@@ -161,6 +152,12 @@ class RoseHeader extends StatelessWidget {
             ),
           ),
         ),
+        if (onBack != null)
+          IconButton(
+            onPressed: onBack,
+            tooltip: 'Kembali',
+            icon: const Icon(Icons.arrow_back, size: 20, color: roseMuted),
+          ),
         if (onRefresh != null)
           IconButton(
             onPressed: onRefresh,
