@@ -14,6 +14,8 @@ Acuan pemeliharaan perangkat lunak adalah [ISO/IEC/IEEE 14764:2022](https://www.
 
 Catat versi APK dan commit, waktu, aktor, gejala, perangkat, data aman, dampak, dugaan penyebab dan bukti. Untuk perubahan perhitungan, pertahankan snapshot harga dan sertakan contoh manual. Untuk perubahan skema, siapkan migrasi dan uji kemampuan membaca versi data sebelumnya. Ulangi login, akses dua klien, perubahan acara dan rekonsiliasi estimasi sebelum distribusi.
 
+Komponen visual Rose dikelola di `lib/rose.dart`. Palet dan font Inter bersumber dari lembar desain mobile. Saat memperbarui UI, periksa grid 390 × 844, skala teks lebih besar, serta layar yang menggunakan keyboard. Simpan tangkapan layar Admin dan Klien untuk dibandingkan. Jalankan build di direktori lokal di luar OneDrive agar Gradle dapat mengganti file antara tanpa gangguan sinkronisasi.
+
 ## Pemeriksaan rutin dan operasi
 
 - Pantau kebutuhan penyimpanan dan unduhan di Firebase Console. Pertahankan Spark dan cek batas kuota sewaktu menyiapkan demo atau dataset. [Panduan Spark](https://firebase.google.com/docs/database/usage/billing).

@@ -1,0 +1,7 @@
+Android 14
+Model Infinix X678B
+PASS APK installed
+PASS app launched and demo entry appeared
+PASS Admin opened event and saw expected Rp12.500.000 estimate
+PASS sample clients saw different linked events
+PASS returned to Admin dashboard for presentation

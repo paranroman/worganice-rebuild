@@ -1,0 +1,20 @@
+Analyzing WOrganice-Rose-1f94929f...
+No issues found! (ran in 9.9s)
+00:00 +0: loading C:/Users/farha/AppData/Local/Temp/WOrganice-Rose-1f94929f/test/domain_test.dart
+00:00 +0: C:/Users/farha/AppData/Local/Temp/WOrganice-Rose-1f94929f/test/domain_test.dart: FR-2.2 rejects malformed client email and duplicate email
+00:00 +1: C:/Users/farha/AppData/Local/Temp/WOrganice-Rose-1f94929f/test/domain_test.dart: FR-2.4 requires an active existing client
+00:00 +2: C:/Users/farha/AppData/Local/Temp/WOrganice-Rose-1f94929f/test/domain_test.dart: FR-2.5 rejects equal and reversed event times
+00:00 +3: C:/Users/farha/AppData/Local/Temp/WOrganice-Rose-1f94929f/test/domain_test.dart: FR-2.6 updating one event preserves all other records
+00:00 +4: C:/Users/farha/AppData/Local/Temp/WOrganice-Rose-1f94929f/test/domain_test.dart: FR-3.2 rejects negative and fractional prices
+00:00 +5: C:/Users/farha/AppData/Local/Temp/WOrganice-Rose-1f94929f/test/domain_test.dart: FR-3.4 keeps the agreed price after a catalogue edit
+00:00 +6: C:/Users/farha/AppData/Local/Temp/WOrganice-Rose-1f94929f/test/domain_test.dart: FR-3.6 and FR-4.6 exclude unapproved and vendor charges
+00:00 +7: C:/Users/farha/AppData/Local/Temp/WOrganice-Rose-1f94929f/test/domain_test.dart: FR-3.7 detects included and already added services
+00:00 +8: C:/Users/farha/AppData/Local/Temp/WOrganice-Rose-1f94929f/test/domain_test.dart: FR-4.5 rejects inactive vendor assignment
+00:00 +9: C:/Users/farha/AppData/Local/Temp/WOrganice-Rose-1f94929f/test/domain_test.dart: FR-5.9 finds overlap but permits touching and other-event intervals
+00:00 +10: C:/Users/farha/AppData/Local/Temp/WOrganice-Rose-1f94929f/test/widget_test.dart: Admin can open event and see estimate, then logout
+00:00 +11: C:/Users/farha/AppData/Local/Temp/WOrganice-Rose-1f94929f/test/widget_test.dart: Admin can open event and see estimate, then logout
+00:00 +12: C:/Users/farha/AppData/Local/Temp/WOrganice-Rose-1f94929f/test/widget_test.dart: Admin can open event and see estimate, then logout
+00:00 +13: C:/Users/farha/AppData/Local/Temp/WOrganice-Rose-1f94929f/test/widget_test.dart: Admin can open event and see estimate, then logout
+00:00 +14: C:/Users/farha/AppData/Local/Temp/WOrganice-Rose-1f94929f/test/widget_test.dart: Admin can open event and see estimate, then logout
+00:06 +15: C:/Users/farha/AppData/Local/Temp/WOrganice-Rose-1f94929f/test/widget_test.dart: Each demo client sees only its own event without edit controls
+00:09 +16: All tests passed!

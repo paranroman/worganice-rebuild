@@ -1,0 +1,13 @@
+package: name='id.worganice.worganice_rebuild' versionCode='3' versionName='1.0.0' platformBuildVersionName='14' platformBuildVersionCode='34' compileSdkVersion='34' compileSdkVersionCodename='14'
+sdkVersion:'24'
+targetSdkVersion:'34'
+native-code: 'arm64-v8a'
+SHA-256 B3E7CDBD96E87995B93682A0B78B4BD64BD9E9A0CC3D8A7D87AA2DFCCED15280
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): false
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1

@@ -1,6 +1,6 @@
 # Bahan laporan UAT WOrganice
 
-Struktur hasil penerimaan memakai [ISO/IEC/IEEE 29119-3:2021](https://www.iso.org/standard/79429.html). Stakeholder yang menjalankan skenario dan memberi keputusan diisi setelah sesi. Gunakan versi dan APK yang sama dengan presentasi. Fasilitator mencatat mode offline atau Firebase, perangkat, waktu, pemilik skenario, bukti, dan hasil aktual.
+Struktur hasil penerimaan memakai [ISO/IEC/IEEE 29119-3:2021](https://www.iso.org/standard/79429.html). Stakeholder yang menjalankan skenario dan memberi keputusan diisi setelah sesi. Gunakan WOrganice 1.0.0 build 3 dengan desain Rose atau catat versi lain yang digunakan. Fasilitator mencatat mode offline atau Firebase, perangkat, waktu, pemilik skenario, bukti, dan hasil aktual.
 
 | ID | Pengguna | Instruksi | Kriteria yang diamati | Hasil stakeholder |
 |---|---|---|---|---|

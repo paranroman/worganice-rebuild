@@ -1,0 +1,11 @@
+Android 14
+Model Infinix X678B
+PASS APK installed
+PASS app launched and demo entry appeared
+PASS Admin opened event and saw expected Rp12.500.000 estimate
+PASS separate client package, preparation, and vendor screens
+PASS sample clients saw different linked events
+PASS Android Firebase login and expected workspace for admin
+PASS Android Firebase login and expected workspace for c1
+PASS Android Firebase login and expected workspace for c2
+PASS returned to Admin dashboard for presentation

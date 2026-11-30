@@ -1,0 +1,7 @@
+PASS cloud Admin authenticates and can read workspace
+PASS cloud Admin can save the unchanged demo workspace with its ETag
+PASS cloud c1 receives only its linked event
+PASS cloud c1 is read-only
+PASS cloud c2 receives only its linked event
+PASS cloud c2 is read-only
+PASS cloud anonymous workspace request is denied
