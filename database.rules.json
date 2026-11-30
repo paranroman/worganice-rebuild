@@ -1,0 +1,20 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "profiles": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "workspace": {
+      ".read": "auth != null && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('profiles').child(auth.uid).child('role').val() === 'ADMIN_WO'",
+      ".write": "auth != null && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('profiles').child(auth.uid).child('role').val() === 'ADMIN_WO'",
+      "views": {
+        "$client": {
+          ".read": "auth != null && root.child('profiles').child(auth.uid).child('active').val() === true && root.child('profiles').child(auth.uid).child('role').val() === 'CLIENT' && root.child('profiles').child(auth.uid).child('client_id').val() === $client"
+        }
+      }
+    }
+  }
+}
