@@ -46,24 +46,36 @@ if (phase === 'prepare') {
   console.log('Created or signed in three synthetic accounts and prepared the RTDB seed.');
 } else if (phase === 'verify') {
   const accounts = JSON.parse(await readFile(accountFile,'utf8'));
-  async function read(path, identity) {
+  async function request(path, identity, options = {}) {
     const url = new URL(`${database}/${path}.json`);
     if (identity) url.searchParams.set('auth', identity.idToken);
-    const response = await fetch(url, { signal: AbortSignal.timeout(12000) });
-    return { status:response.status, json:await response.json() };
+    const response = await fetch(url, { ...options, signal: AbortSignal.timeout(12000) });
+    return { status:response.status, json:await response.json(), etag:response.headers.get('etag') };
   }
   const loggedIn = Object.fromEntries(await Promise.all(Object.entries(accounts).map(async ([role,a]) => [role,await auth(a.email,a.password)])));
-  assert.equal((await read('workspace',loggedIn.admin)).status,200);
+  const workspace = await request('workspace',loggedIn.admin,{ headers:{'X-Firebase-ETag':'true'} });
+  assert.equal(workspace.status,200);
   console.log('PASS cloud Admin authenticates and can read workspace');
+  assert.ok(workspace.etag);
+  const rewrite = await request('workspace',loggedIn.admin,{
+    method:'PUT', headers:{'Content-Type':'application/json', 'if-match':workspace.etag}, body:JSON.stringify(workspace.json),
+  });
+  assert.equal(rewrite.status,200);
+  assert.deepEqual(rewrite.json,workspace.json);
+  console.log('PASS cloud Admin can save the unchanged demo workspace with its ETag');
   for (const [client,other,event] of [['c1','c2','e1'],['c2','c1','e2']]) {
     const identity = loggedIn[client];
-    const current = await read(`workspace/views/${client}`,identity);
+    const current = await request(`workspace/views/${client}`,identity);
     assert.equal(current.status,200);
     assert.deepEqual(current.json.events.map(e=>e.id),[event]);
-    assert.equal((await read(`workspace/views/${other}`,identity)).status,401);
+    assert.equal((await request(`workspace/views/${other}`,identity)).status,401);
+    assert.equal((await request(`workspace/views/${client}`,identity,{
+      method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(current.json),
+    })).status,401);
     console.log(`PASS cloud ${client} receives only its linked event`);
+    console.log(`PASS cloud ${client} is read-only`);
   }
-  assert.equal((await read('workspace',null)).status,401);
+  assert.equal((await request('workspace',null)).status,401);
   console.log('PASS cloud anonymous workspace request is denied');
 } else {
   throw new Error('Use prepare or verify.');

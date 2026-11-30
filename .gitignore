@@ -50,3 +50,4 @@ firebase-debug.log*
 *.keystore
 *.jks
 *.apk
+!evidence/*.log

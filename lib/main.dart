@@ -1,8 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'domain.dart';
+import 'rose.dart';
 import 'storage.dart';
 
-void main() => runApp(const WOrganice());
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.white,
+      statusBarIconBrightness: Brightness.dark,
+      systemNavigationBarColor: Colors.white,
+      systemNavigationBarIconBrightness: Brightness.dark,
+    ),
+  );
+  runApp(const WOrganice());
+}
 
 class WOrganice extends StatelessWidget {
   const WOrganice({super.key});
@@ -10,19 +23,7 @@ class WOrganice extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     title: 'WOrganice',
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff6b3653)),
-      scaffoldBackgroundColor: const Color(0xfffff9f5),
-      useMaterial3: true,
-      inputDecorationTheme: const InputDecorationTheme(
-        border: OutlineInputBorder(),
-      ),
-      cardTheme: const CardThemeData(
-        color: Colors.white,
-        elevation: 0,
-        margin: EdgeInsets.only(bottom: 12),
-      ),
-    ),
+    theme: roseTheme(),
     home: const Workspace(),
   );
 }
@@ -62,7 +63,11 @@ class _WorkspaceState extends State<Workspace> {
   String? _eventId;
   String? _message;
   String _tab = 'Beranda';
+  String _clientSection = 'Acara';
+  String _eventSection = 'overview';
+  bool _showFilters = false;
   String _filter = 'Semua';
+  String? _category;
   DateTime? _filterDate;
   bool _online = false;
   bool _busy = false;
@@ -103,11 +108,15 @@ class _WorkspaceState extends State<Workspace> {
     _db = db;
     _online = online;
     _tab = 'Beranda';
+    _clientSection = 'Acara';
+    _eventSection = 'overview';
+    _showFilters = false;
     _eventId = null;
     _password.clear();
     _search.clear();
     _filter = 'Semua';
     _filterDate = null;
+    _category = null;
   });
 
   Future<RecordData> _demoLoad() async => _demo.load();
@@ -193,10 +202,16 @@ class _WorkspaceState extends State<Workspace> {
     RecordData? event,
   }) async {
     if (_busy || !_admin) return;
-    final row = await showDialog<RecordData>(
-      context: context,
-      builder: (_) =>
-          RecordForm(db: _db, module: module, old: old, event: event),
+    final row = await Navigator.of(context).push<RecordData>(
+      MaterialPageRoute(
+        builder: (_) => RecordForm(
+          db: _db,
+          module: module,
+          old: old,
+          event: event,
+          onNavigate: _adminSelect,
+        ),
+      ),
     );
     if (row == null || !mounted) return;
     if (module == 'schedules' && scheduleConflict(_db, row)) {
@@ -275,17 +290,19 @@ class _WorkspaceState extends State<Workspace> {
       rows(_db, 'vendors').where((r) => r['status'] == 'Aktif').toList(),
     );
     if (selected == null || !mounted) return;
-    final row = await showDialog<RecordData>(
-      context: context,
-      builder: (_) => RecordForm(
-        db: _db,
-        module: 'assignments',
-        event: event,
-        defaults: {
-          'vendor': selected['id'],
-          'name': selected['name'],
-          'category': selected['category'],
-        },
+    final row = await Navigator.of(context).push<RecordData>(
+      MaterialPageRoute(
+        builder: (_) => RecordForm(
+          db: _db,
+          module: 'assignments',
+          event: event,
+          onNavigate: _adminSelect,
+          defaults: {
+            'vendor': selected['id'],
+            'name': selected['name'],
+            'category': selected['category'],
+          },
+        ),
       ),
     );
     if (row == null ||
@@ -308,99 +325,118 @@ class _WorkspaceState extends State<Workspace> {
   void _navigate(String tab) => setState(() {
     _tab = tab;
     _eventId = null;
+    _eventSection = 'overview';
     _search.clear();
     _filter = 'Semua';
     _filterDate = null;
+    _category = null;
+    _showFilters = false;
     _message = null;
   });
-  void _open(String id) => setState(() {
+
+  void _open(String id, [String section = 'overview']) => setState(() {
     _eventId = id;
+    _eventSection = section;
     _message = null;
   });
+
+  void _clientPage(String page) => setState(() => _clientSection = page);
   String get today => DateTime.now().toIso8601String().substring(0, 10);
+
+  int get _adminNav => switch (_tab) {
+    'clients' || 'events' => 1,
+    'packages' => 2,
+    'vendors' => 3,
+    'schedules' => 4,
+    _ => _eventId == null ? 0 : 1,
+  };
+
+  void _adminSelect(int index) {
+    _navigate(
+      ['Beranda', 'clients', 'packages', 'vendors', 'schedules'][index],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     if (_role == null) return _loginPage();
+    final role = _admin ? 'RUANG ADMIN WO' : 'RUANG KLIEN · BACA SAJA';
+    final back = _admin ? _eventId != null : _clientSection != 'Acara';
+    void goBack() {
+      if (_admin) {
+        setState(() {
+          if (_eventSection == 'overview') {
+            _eventId = null;
+          } else {
+            _eventSection = 'overview';
+          }
+        });
+      } else {
+        _clientPage('Acara');
+      }
+    }
+
     return PopScope(
-      canPop: _eventId == null,
+      canPop: !back,
       onPopInvokedWithResult: (p, _) {
-        if (!p && _eventId != null) setState(() => _eventId = null);
+        if (!p && back) goBack();
       },
       child: Scaffold(
-        appBar: AppBar(
-          title: const Text('WOrganice'),
-          leading: _eventId == null
-              ? null
-              : BackButton(onPressed: () => setState(() => _eventId = null)),
-          actions: [
-            IconButton(
-              onPressed: _busy ? null : _refresh,
-              icon: const Icon(Icons.refresh),
-              tooltip: 'Muat ulang',
-            ),
-            IconButton(
-              onPressed: _busy ? null : _logout,
-              icon: const Icon(Icons.logout),
-              tooltip: 'Keluar',
-            ),
-          ],
-        ),
         body: SafeArea(
           child: Column(
             children: [
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 18,
-                  vertical: 7,
-                ),
-                color: const Color(0xfff6e7eb),
-                child: Text(
-                  '${_online ? 'Firebase' : 'Demo offline'}  ·  ${_admin ? 'Admin WO' : 'Klien · baca saja'}',
-                ),
+              RoseHeader(
+                subtitle: role,
+                onBack: back ? goBack : null,
+                onRefresh: _busy ? null : _refresh,
+                onLogout: _busy ? null : _logout,
               ),
-              if (_busy) const LinearProgressIndicator(),
+              if (_busy) const LinearProgressIndicator(minHeight: 2),
               if (_message != null)
                 Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Text(
-                    _message!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                  child: RoseInfo(_message!),
+                ),
+              Expanded(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 600),
+                    child: ListView(
+                      key: ValueKey(
+                        '$_tab:$_eventId:$_eventSection:$_clientSection',
+                      ),
+                      padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
+                      children: _admin ? _adminBody() : _clientBody(),
                     ),
                   ),
                 ),
-              if (_admin && _eventId == null)
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: Row(
-                    children: [
-                      for (final tab in [
-                        'Beranda',
-                        'clients',
-                        'events',
-                        'packages',
-                        'vendors',
-                      ])
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            label: Text(titles[tab] ?? tab),
-                            selected: _tab == tab,
-                            onSelected: _busy ? null : (_) => _navigate(tab),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: _admin ? _adminBody() : _clientBody(),
-                ),
               ),
+              if (_admin)
+                RoseNav(
+                  labels: const [
+                    'Beranda',
+                    'Klien',
+                    'Paket',
+                    'Vendor',
+                    'Jadwal',
+                  ],
+                  active: _adminNav,
+                  onSelect: _adminSelect,
+                )
+              else
+                RoseNav(
+                  labels: const ['Acara', 'Paket', 'Persiapan', 'Vendor'],
+                  active: _clientSection == 'Bantuan'
+                      ? 0
+                      : [
+                          'Acara',
+                          'Paket',
+                          'Persiapan',
+                          'Vendor',
+                        ].indexOf(_clientSection),
+                  onSelect: (i) =>
+                      _clientPage(['Acara', 'Paket', 'Persiapan', 'Vendor'][i]),
+                ),
             ],
           ),
         ),
@@ -408,413 +444,770 @@ class _WorkspaceState extends State<Workspace> {
     );
   }
 
+  Future<void> _enterDemo(String role) => _perform(() async {
+    final db = await _demoLoad();
+    if (mounted) _start(role, db, false);
+  });
+
+  Future<void> _chooseDemoClient() async {
+    final result = await _choose('Pilih klien demo', [
+      {'id': 'c1', 'name': demoRoles['c1']},
+      {'id': 'c2', 'name': demoRoles['c2']},
+    ]);
+    if (mounted && result != null) await _enterDemo(result['id']);
+  }
+
   Widget _loginPage() => Scaffold(
     body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.all(24),
-            children: [
-              _hero(
-                'WOrganice',
-                'Ruang kerja untuk persiapan pernikahan',
-                'Klien, acara, vendor, jadwal, dan biaya dalam satu tempat.',
+      child: Column(
+        children: [
+          const RoseHeader(subtitle: 'WEDDING MANAGEMENT'),
+          Expanded(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 22, 20, 12),
+                  children: [
+                    const RoseTitle(
+                      'Selamat datang',
+                      subtitle: 'Hari istimewa, direncanakan dengan hati.',
+                    ),
+                    const RoseFlower(),
+                    const Text('Email', style: roseLabel),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _email,
+                      enabled: CloudStore.configured,
+                      keyboardType: TextInputType.emailAddress,
+                      style: roseBody.copyWith(color: roseInk),
+                      decoration: const InputDecoration(
+                        hintText: 'nama@email.com',
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text('Kata sandi', style: roseLabel),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _password,
+                      enabled: CloudStore.configured,
+                      obscureText: true,
+                      style: roseBody.copyWith(color: roseInk),
+                      decoration: const InputDecoration(hintText: '••••••••••'),
+                      onSubmitted: (_) => _signIn(),
+                    ),
+                    const SizedBox(height: 16),
+                    RoseAction(
+                      'Masuk sebagai Admin • demo',
+                      primary: true,
+                      onPressed: _busy ? null : () => _enterDemo('admin'),
+                    ),
+                    RoseAction(
+                      'Masuk sebagai Klien • demo',
+                      onPressed: _busy ? null : _chooseDemoClient,
+                    ),
+                    const Text(
+                      'Akun diberikan oleh WO. Hubungi WO jika perlu bantuan.',
+                      style: roseBody,
+                    ),
+                    const SizedBox(height: 16),
+                    if (CloudStore.configured) ...[
+                      RoseAction(
+                        'Masuk ke Firebase',
+                        onPressed: _busy ? null : _signIn,
+                      ),
+                      TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => _perform(() async {
+                                if (!_email.text.contains('@')) {
+                                  throw StateError(
+                                    'Masukkan email akun terlebih dahulu.',
+                                  );
+                                }
+                                await _cloud.resetPassword(_email.text.trim());
+                                if (mounted) {
+                                  setState(
+                                    () => _message =
+                                        'Periksa kotak masuk untuk petunjuk reset.',
+                                  );
+                                }
+                              }),
+                        child: const Text('Lupa kata sandi'),
+                      ),
+                    ] else
+                      RoseAction(
+                        'Lihat contoh kondisi login',
+                        onPressed: () => _confirm(
+                          'Mode demo offline',
+                          'Gunakan tombol Admin atau Klien untuk membuka data contoh. Masuk dengan email tersedia pada APK Firebase.',
+                        ),
+                      ),
+                    if (_busy) const LinearProgressIndicator(),
+                    if (_message != null) RoseInfo(_message!),
+                  ],
+                ),
               ),
-              const SizedBox(height: 16),
-              if (CloudStore.configured) ...[
-                TextField(
-                  controller: _email,
-                  keyboardType: TextInputType.emailAddress,
-                  decoration: const InputDecoration(labelText: 'Email'),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _password,
-                  obscureText: true,
-                  decoration: const InputDecoration(labelText: 'Kata sandi'),
-                  onSubmitted: (_) => _signIn(),
-                ),
-                const SizedBox(height: 10),
-                FilledButton(
-                  onPressed: _busy ? null : _signIn,
-                  child: const Text('Masuk ke Firebase'),
-                ),
-                TextButton(
-                  onPressed: _busy
-                      ? null
-                      : () => _perform(() async {
-                          if (!_email.text.contains('@')) {
-                            throw StateError(
-                              'Masukkan email akun terlebih dahulu.',
-                            );
-                          }
-                          await _cloud.resetPassword(_email.text.trim());
-                          if (mounted) {
-                            setState(
-                              () => _message =
-                                  'Periksa kotak masuk untuk petunjuk reset.',
-                            );
-                          }
-                        }),
-                  child: const Text('Lupa kata sandi'),
-                ),
-              ],
-              _heading('Coba dengan data contoh'),
-              for (final entry in demoRoles.entries)
-                OutlinedButton(
-                  onPressed: _busy
-                      ? null
-                      : () => _perform(() async {
-                          final db = await _demoLoad();
-                          if (mounted) _start(entry.key, db, false);
-                        }),
-                  child: Text(entry.value),
-                ),
-              if (_busy) const LinearProgressIndicator(),
-              if (_message != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Text(_message!),
-                ),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     ),
   );
 
-  Widget _hero(String eyebrow, String title, String subtitle) => Container(
-    padding: const EdgeInsets.all(22),
-    decoration: BoxDecoration(
-      color: const Color(0xff4e2944),
-      borderRadius: BorderRadius.circular(24),
-    ),
+  Widget _card(
+    String title,
+    String detail, {
+    String? status,
+    VoidCallback? onTap,
+    Widget? more,
+    String action = 'Lihat detail →',
+  }) => RoseCard(
+    onTap: onTap,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          eyebrow,
-          style: const TextStyle(
-            color: Color(0xffffd6a4),
-            fontWeight: FontWeight.w700,
+        Text(title, style: roseSubheading),
+        if (detail.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(detail, style: roseBody),
+        ],
+        if (status != null) ...[
+          const SizedBox(height: 10),
+          Text(
+            '${status == 'Selesai' || status == 'Aktif' ? '✓' : '●'} $status',
+            style: roseLabel.copyWith(
+              color: status == 'Batal' || status == 'Nonaktif'
+                  ? roseMuted
+                  : roseSage,
+            ),
           ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 28,
-            height: 1.12,
-            color: Colors.white,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        const SizedBox(height: 9),
-        Text(
-          subtitle,
-          style: const TextStyle(color: Color(0xfff4dfeb), height: 1.4),
-        ),
+        ],
+        if (onTap != null) ...[
+          const SizedBox(height: 8),
+          Text(action, style: roseLabel.copyWith(color: rosePrimary)),
+        ],
+        if (more != null) ...[const SizedBox(height: 10), more],
       ],
     ),
   );
 
-  Widget _heading(String text) => Padding(
-    padding: const EdgeInsets.only(top: 12, bottom: 10),
-    child: Text(
-      text,
-      style: Theme.of(
-        context,
-      ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-    ),
-  );
-  Widget _tile(
-    String title,
-    String description, {
-    VoidCallback? onTap,
-    Widget? trailing,
-  }) => Card(
-    child: ListTile(
-      title: Text(title),
-      subtitle: Text(description),
-      onTap: onTap,
-      trailing:
-          trailing ?? (onTap != null ? const Icon(Icons.chevron_right) : null),
-    ),
-  );
-  Widget _empty(String text) =>
-      _tile(text, 'Data akan tampil di sini saat tersedia.');
+  Widget _empty(String title) =>
+      _card(title, 'Data akan tampil di sini saat tersedia.');
   List<RecordData> _sorted(List<RecordData> input) => [...input]
     ..sort(
       (a, b) =>
           '${a['date']} ${a['start']}'.compareTo('${b['date']} ${b['start']}'),
     );
-  String _when(RecordData r) => '${r['date']}  ·  ${r['start']}–${r['end']}';
-  List<Widget> _adminBody() {
-    if (_eventId != null) {
-      final event = recordById(_db, 'events', _eventId);
-      return event == null
-          ? [_empty('Acara tidak ditemukan')]
-          : _eventDetail(event);
-    }
-    if (_tab == 'Beranda') {
-      final all = _sorted(rows(_db, 'events'));
-      final upcoming = all
-          .where(
-            (r) =>
-                '${r['date']}'.compareTo(today) >= 0 &&
-                !['Batal', 'Selesai'].contains(r['status']),
-          )
-          .toList();
-      return [
-        _hero(
-          'Dashboard Admin',
-          'Acara mendatang',
-          '${upcoming.length} acara terjadwal  ·  ${rows(_db, 'clients').where((r) => r['status'] == 'Aktif').length} klien aktif',
-        ),
-        _heading('Ringkasan acara'),
-        if (upcoming.isEmpty) _empty('Belum ada acara mendatang'),
-        ...upcoming.map((r) => _eventTile(r)),
-        if (!_online)
-          TextButton(
-            onPressed: _busy
-                ? null
-                : () async {
-                    if (await _confirm(
-                      'Reset data demo',
-                      'Semua perubahan lokal demo diganti dengan data awal.',
-                    )) {
-                      await _persist(demoData());
-                    }
-                  },
-            child: const Text('Pulihkan data contoh'),
-          ),
-      ];
-    }
-    final data = _tab == 'events' ? _sorted(rows(_db, _tab)) : rows(_db, _tab);
-    final displayed = data.where((r) {
-      final query = normalize(_search.text);
-      final haystack = normalize(
-        '${r['name']} ${r['location'] ?? ''} ${r['category'] ?? ''} ${r['email'] ?? ''} ${label(recordById(_db, 'clients', r['client']))}',
-      );
-      return haystack.contains(query) &&
-          (_filter == 'Semua' || r['status'] == _filter) &&
-          (_tab != 'events' ||
-              _filterDate == null ||
-              r['date'] == _filterDate!.toIso8601String().substring(0, 10));
-    });
-    return [
-      _heading(titles[_tab]!),
-      FilledButton.icon(
-        onPressed: _busy ? null : () => _edit(_tab),
-        icon: const Icon(Icons.add),
-        label: Text('Tambah ${titles[_tab]!.toLowerCase()}'),
-      ),
-      const SizedBox(height: 12),
-      TextField(
-        controller: _search,
-        onChanged: (_) => setState(() {}),
-        decoration: const InputDecoration(
-          prefixIcon: Icon(Icons.search),
-          labelText: 'Cari data',
-        ),
-      ),
-      const SizedBox(height: 10),
-      Wrap(
-        spacing: 6,
-        children: [
-          for (final status in [
-            'Semua',
-            ...(_tab == 'events' ? eventStates : recordStates),
-          ])
-            ChoiceChip(
-              label: Text(status),
-              selected: _filter == status,
-              onSelected: (_) => setState(() => _filter = status),
-            ),
-        ],
-      ),
-      if (_tab == 'events')
-        TextButton.icon(
-          onPressed: () async {
-            if (_filterDate != null) {
-              setState(() => _filterDate = null);
-              return;
-            }
-            final d = await showDatePicker(
-              context: context,
-              firstDate: DateTime(2000),
-              lastDate: DateTime(2100),
-            );
-            if (mounted && d != null) setState(() => _filterDate = d);
-          },
-          icon: const Icon(Icons.calendar_today),
-          label: Text(
-            _filterDate == null ? 'Filter tanggal' : 'Hapus filter tanggal',
-          ),
-        ),
-      const SizedBox(height: 10),
-      if (displayed.isEmpty) _empty('Tidak ada data yang cocok'),
-      for (final row in displayed)
-        if (_tab == 'events')
-          _eventTile(row)
-        else
-          _tile(
-            label(row),
-            _summary(_tab, row),
-            onTap: _busy ? null : () => _edit(_tab, old: row),
-          ),
-    ];
+  static const _months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'Mei',
+    'Jun',
+    'Jul',
+    'Agu',
+    'Sep',
+    'Okt',
+    'Nov',
+    'Des',
+  ];
+  static const _fullMonths = [
+    'Januari',
+    'Februari',
+    'Maret',
+    'April',
+    'Mei',
+    'Juni',
+    'Juli',
+    'Agustus',
+    'September',
+    'Oktober',
+    'November',
+    'Desember',
+  ];
+  String _date(Object? value, {bool full = false}) {
+    final parsed = DateTime.tryParse('$value');
+    return parsed == null
+        ? '—'
+        : '${parsed.day} ${(full ? _fullMonths : _months)[parsed.month - 1]} ${parsed.year}';
   }
 
-  Widget _eventTile(RecordData r) => _tile(
-    label(r),
-    '${_when(r)}\n${r['status']} · ${r['location']} · ${progress(_db, r['id']) == null ? 'Belum ada tugas' : '${progress(_db, r['id'])}%'}',
-    onTap: () => _open(r['id']),
-  );
-  String _summary(String key, RecordData r) => switch (key) {
-    'clients' => '${r['email']} · ${r['status']}',
-    'packages' =>
-      '${rupiah(r['price'])} · ${r['status']}\n${r['services'] ?? ''}',
-    'vendors' => '${r['category']} · ${r['status']}',
-    'schedules' => '${_when(r)} · ${r['location']}\n${r['status']}',
-    'tasks' =>
-      '${r['status']} · ${r['status'] == 'Selesai' ? 100 : r['progress']}%  ·  ${r['date']}${r['status'] != 'Selesai' && r['status'] != 'Batal' && '${r['date']}'.compareTo(today) < 0 ? ' · Lewat tenggat' : ''}',
-    'assignments' =>
-      '${r['category']} · ${r['status']} · ${rupiah(r['price'])}',
-    'extras' => '${rupiah(r['price'])} · ${r['status']}',
-    _ => '${r['status']}',
-  };
-
-  List<Widget> _eventDetail(RecordData event) {
-    final id = event['id'] as String;
-    final p = progress(_db, id);
-    return [
-      _hero(
-        '${event['status']}',
-        label(event),
-        '${_when(event)}\n${event['location']}',
-      ),
-      if ('${event['notes'] ?? ''}'.isNotEmpty)
-        _tile('Catatan acara', '${event['notes']}'),
-      _tile('Klien', label(recordById(_db, 'clients', event['client']))),
-      OutlinedButton(
-        onPressed: _busy ? null : () => _edit('events', old: event),
-        child: const Text('Ubah informasi acara'),
-      ),
-      _heading('Paket dan estimasi'),
-      _tile(
-        '${event['packageName'] ?? 'Belum memilih paket'}',
-        'Harga kesepakatan ${rupiah(event['agreed'])}\n${event['included'] ?? ''}',
-      ),
-      _tile('Total estimasi', rupiah(estimate(_db, event))),
-      OutlinedButton(
-        onPressed: _busy ? null : () => _package(event),
-        child: const Text('Pilih paket'),
-      ),
-      _section(event, 'extras'),
-      _heading('Vendor acara'),
-      for (final r in related(_db, 'assignments', id))
-        _tile(
-          label(r),
-          _summary('assignments', r),
-          trailing: r['status'] == 'Diganti'
-              ? null
-              : TextButton(
-                  onPressed: _busy ? null : () => _assign(event, previous: r),
-                  child: const Text('Ganti'),
-                ),
-        ),
-      OutlinedButton(
-        onPressed: _busy ? null : () => _assign(event),
-        child: const Text('Tetapkan vendor'),
-      ),
-      _section(event, 'schedules'),
-      _heading(p == null ? 'Progres belum tersedia' : 'Progres persiapan $p%'),
-      if (p != null) LinearProgressIndicator(value: p / 100),
-      _section(event, 'tasks'),
-    ];
+  String _countdown(Object? value) {
+    final date = DateTime.tryParse('$value');
+    if (date == null) return '';
+    final days = date.difference(DateTime.parse(today)).inDays;
+    return days > 0
+        ? ' · $days hari lagi'
+        : days == 0
+        ? ' · Hari ini'
+        : '';
   }
 
-  Widget _section(RecordData event, String key) {
-    final data = related(_db, key, event['id']);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+  String _hours(RecordData r) =>
+      '${'${r['start']}'.replaceAll(':', '.')}–${'${r['end']}'.replaceAll(':', '.')} WIB';
+  String _clientName(RecordData r) =>
+      label(recordById(_db, 'clients', r['client']));
+  String _eventStatus(RecordData r) =>
+      r['status'] == 'Dikonfirmasi' ? 'Persiapan' : '${r['status']}';
+  String _context(RecordData? r) => r == null
+      ? 'Kelola data Wedding Organizer.'
+      : '${_clientName(r)} · ${'${r['id']}'.toUpperCase()}';
+  RecordData? get _firstEvent {
+    final events = _sorted(rows(_db, 'events'));
+    return events.isEmpty ? null : events.first;
+  }
+
+  Widget _progress(int? percent, int complete, int count) => RoseCard(
+    tint: true,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _heading(titles[key]!),
-        if (data.isEmpty) _empty('Belum ada ${titles[key]!.toLowerCase()}'),
-        for (final row
-            in key == 'schedules' || key == 'tasks' ? _sorted(data) : data)
-          _tile(
-            label(row),
-            _summary(key, row),
-            onTap: _busy ? null : () => _edit(key, event: event, old: row),
-          ),
-        OutlinedButton(
-          onPressed: _busy ? null : () => _edit(key, event: event),
-          child: Text('Tambah ${titles[key]!.toLowerCase()}'),
+        Text(
+          percent == null ? 'Persiapan' : 'Persiapan $percent%',
+          style: roseSubheading.copyWith(fontSize: 22, color: rosePrimary),
+        ),
+        const SizedBox(height: 9),
+        LinearProgressIndicator(
+          value: (percent ?? 0) / 100,
+          minHeight: 8,
+          borderRadius: BorderRadius.circular(12),
+          color: rosePrimary,
+          backgroundColor: roseLine,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          count == 0
+              ? 'Belum ada tugas'
+              : '$complete dari $count tugas selesai',
+          style: roseBody,
         ),
       ],
+    ),
+  );
+
+  Widget _eventProgress(RecordData r) {
+    final tasks = related(
+      _db,
+      'tasks',
+      r['id'],
+    ).where((x) => x['status'] != 'Batal').toList();
+    return _progress(
+      progress(_db, r['id']),
+      tasks.where((x) => x['status'] == 'Selesai').length,
+      tasks.length,
     );
   }
 
+  List<Widget> _adminBody() {
+    final selected = recordById(_db, 'events', _eventId);
+    if (selected != null) return _eventDetail(selected);
+    if (_tab == 'Beranda') return _dashboard();
+    if (_tab == 'schedules') {
+      final first = _firstEvent;
+      return first == null
+          ? [const RoseTitle('Jadwal acara'), _empty('Belum ada acara')]
+          : _schedulePage(first);
+    }
+    return _catalogue();
+  }
+
+  List<Widget> _dashboard() {
+    final events = _sorted(rows(_db, 'events'));
+    final active = events
+        .where((r) => !['Batal', 'Selesai'].contains(r['status']))
+        .toList();
+    final upcoming = active
+        .where((r) => '${r['date']}'.compareTo(today) >= 0)
+        .toList();
+    final month = active
+        .where((r) => '${r['date']}'.startsWith(today.substring(0, 7)))
+        .length;
+    final urgent = rows(_db, 'tasks')
+        .where(
+          (t) =>
+              !['Selesai', 'Batal'].contains(t['status']) &&
+              '${t['date']}'.compareTo(today) <= 0,
+        )
+        .length;
+    return [
+      const RoseTitle(
+        'Hari istimewa, tertata\nrapi.',
+        subtitle: 'Selamat datang · Admin WO',
+      ),
+      RoseCard(
+        tint: true,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 68),
+          child: Row(
+            children: [
+              for (final (value, label) in [
+                (active.length, 'Acara aktif'),
+                (month, 'Bulan ini'),
+                (urgent, 'Mendesak'),
+              ])
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '$value'.padLeft(2, '0'),
+                        style: roseHeading.copyWith(color: rosePrimary),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(label, style: roseCaption),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      RoseAction(
+        'Cari & filter acara',
+        onPressed: () {
+          _navigate('events');
+          setState(() => _showFilters = true);
+        },
+      ),
+      if (upcoming.isEmpty) _empty('Belum ada acara mendatang'),
+      for (final r in upcoming) _eventCard(r),
+      RoseAction(
+        '+ Tambah acara',
+        primary: true,
+        onPressed: _busy ? null : () => _edit('events'),
+      ),
+      if (!_online)
+        TextButton(
+          onPressed: _busy
+              ? null
+              : () async {
+                  if (await _confirm(
+                    'Pulihkan data contoh',
+                    'Semua perubahan lokal demo diganti dengan data awal.',
+                  )) {
+                    await _persist(demoData());
+                  }
+                },
+          child: const Text('Pulihkan data contoh'),
+        ),
+    ];
+  }
+
+  Widget _eventCard(RecordData r) {
+    final value = progress(_db, r['id']);
+    return _card(
+      _clientName(r),
+      '${_date(r['date'])} · ${r['location']}\n${value == null ? 'Belum ada tugas' : 'Persiapan $value%'}',
+      status: _eventStatus(r),
+      onTap: () => _open(r['id']),
+    );
+  }
+
+  List<Widget> _catalogue() {
+    final title = switch (_tab) {
+      'clients' || 'events' => 'Klien & acara',
+      'packages' => 'Paket pernikahan',
+      _ => 'Partner hari istimewa',
+    };
+    final records = _tab == 'events'
+        ? _sorted(rows(_db, _tab))
+        : rows(_db, _tab);
+    final filterDay = _filterDate?.toIso8601String().substring(0, 10);
+    final clientIdsOnDate = filterDay == null
+        ? <Object?>{}
+        : {
+            for (final event in rows(_db, 'events'))
+              if (event['date'] == filterDay) event['client'],
+          };
+    final data = records.where((r) {
+      final text = normalize(
+        '${r['name']} ${r['location'] ?? ''} ${r['category'] ?? ''} ${r['email'] ?? ''} ${r['contact'] ?? ''} ${_clientName(r)}',
+      );
+      return text.contains(normalize(_search.text)) &&
+          (_filter == 'Semua' || r['status'] == _filter) &&
+          (_tab != 'vendors' ||
+              _category == null ||
+              r['category'] == _category) &&
+          (filterDay == null ||
+              (_tab == 'events'
+                  ? r['date'] == filterDay
+                  : clientIdsOnDate.contains(r['id'])));
+    });
+    final searchLabel = _tab == 'vendors' ? 'Cari vendor' : 'Cari klien';
+    return [
+      RoseTitle(title, subtitle: _context(_firstEvent)),
+      if (_tab != 'packages') ...[
+        Text(searchLabel, style: roseLabel),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _search,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            hintText: _tab == 'vendors'
+                ? 'Nama vendor'
+                : 'Nama pasangan atau kontak',
+          ),
+        ),
+        const SizedBox(height: 16),
+        RoseAction(
+          _tab == 'vendors'
+              ? 'Filter kategori & status'
+              : 'Filter tanggal & status',
+          onPressed: () => setState(() => _showFilters = !_showFilters),
+        ),
+      ],
+      if (_showFilters) ...[
+        Wrap(
+          spacing: 6,
+          children: [
+            for (final s in [
+              'Semua',
+              ...(_tab == 'events' ? eventStates : recordStates),
+            ])
+              ChoiceChip(
+                label: Text(s),
+                selected: _filter == s,
+                onSelected: (_) => setState(() => _filter = s),
+              ),
+          ],
+        ),
+        if (_tab == 'vendors')
+          Wrap(
+            spacing: 6,
+            children: [
+              for (final category in {
+                null,
+                ...records.map((r) => r['category'] as String?),
+              })
+                ChoiceChip(
+                  label: Text(category ?? 'Semua kategori'),
+                  selected: _category == category,
+                  onSelected: (_) => setState(() => _category = category),
+                ),
+            ],
+          ),
+        if (_tab == 'events' || _tab == 'clients')
+          TextButton(
+            onPressed: () async {
+              if (_filterDate != null) {
+                setState(() => _filterDate = null);
+                return;
+              }
+              final d = await showDatePicker(
+                context: context,
+                firstDate: DateTime(2000),
+                lastDate: DateTime(2100),
+              );
+              if (mounted && d != null) setState(() => _filterDate = d);
+            },
+            child: Text(
+              _filterDate == null ? 'Pilih tanggal' : 'Hapus filter tanggal',
+            ),
+          ),
+        if (_tab == 'clients')
+          TextButton(
+            onPressed: () => _navigate('events'),
+            child: const Text('Lihat daftar acara'),
+          ),
+        const SizedBox(height: 12),
+      ],
+      if (data.isEmpty) _empty('Tidak ada data yang cocok'),
+      for (final r in data)
+        if (_tab == 'events')
+          _eventCard(r)
+        else
+          _card(
+            label(r),
+            switch (_tab) {
+              'packages' => '${rupiah(r['price'])}\n${r['services'] ?? ''}',
+              'vendors' => '${r['category']}\n${r['contact']}',
+              _ => '${r['email']}\n${_clientEventDate(r['id'])}',
+            },
+            status: '${r['status']}',
+            onTap: _busy ? null : () => _edit(_tab, old: r),
+          ),
+      RoseAction(
+        '+ Tambah ${titles[_tab]!.toLowerCase()}',
+        primary: true,
+        onPressed: _busy ? null : () => _edit(_tab),
+      ),
+      if (_tab == 'clients')
+        RoseAction('Lihat daftar acara', onPressed: () => _navigate('events')),
+      if (_tab == 'events')
+        RoseAction('Lihat daftar klien', onPressed: () => _navigate('clients')),
+    ];
+  }
+
+  String _clientEventDate(String id) {
+    final list = _sorted(
+      rows(_db, 'events').where((r) => r['client'] == id).toList(),
+    );
+    return list.isEmpty ? 'Belum ada acara' : _date(list.first['date']);
+  }
+
+  List<Widget> _eventDetail(RecordData e) {
+    final id = e['id'] as String;
+    return switch (_eventSection) {
+      'estimate' => [
+        RoseTitle('Paket & estimasi', subtitle: _context(e)),
+        const RoseInfo('Estimasi biaya, bukan pembayaran.'),
+        _card(
+          '${e['packageName'] ?? 'Belum memilih paket'}',
+          'Harga disepakati ${rupiah(e['agreed'])}\n${e['included'] ?? ''}',
+        ),
+        for (final x in related(_db, 'extras', id))
+          _card(
+            label(x),
+            rupiah(x['price']),
+            status: '${x['status']}',
+            onTap: () => _edit('extras', old: x, event: e),
+          ),
+        _card('Total estimasi', rupiah(estimate(_db, e))),
+        RoseAction(
+          '+ Tambah layanan',
+          primary: true,
+          onPressed: _busy ? null : () => _edit('extras', event: e),
+        ),
+        RoseAction('Ubah paket', onPressed: _busy ? null : () => _package(e)),
+      ],
+      'vendors' => [
+        RoseTitle('Vendor acara', subtitle: _context(e)),
+        for (final r in related(_db, 'assignments', id))
+          _card(
+            label(r),
+            '${r['category']}\n${rupiah(r['price'])}',
+            status: '${r['status']}',
+            more: r['status'] == 'Diganti'
+                ? null
+                : TextButton(
+                    onPressed: _busy ? null : () => _assign(e, previous: r),
+                    child: const Text('Ganti vendor'),
+                  ),
+          ),
+        RoseAction(
+          '+ Tetapkan vendor',
+          primary: true,
+          onPressed: _busy ? null : () => _assign(e),
+        ),
+      ],
+      'schedules' => _schedulePage(e),
+      'tasks' => [
+        RoseTitle('Checklist persiapan', subtitle: _context(e)),
+        _eventProgress(e),
+        for (final r in _sorted(related(_db, 'tasks', id)))
+          _card(
+            label(r),
+            '${r['notes'] ?? ''} · ${_date(r['date'])}\nProgres ${r['status'] == 'Selesai' ? 100 : r['progress']}%',
+            status: '${r['status']}',
+            onTap: () => _edit('tasks', event: e, old: r),
+          ),
+        RoseAction(
+          '+ Tambah tugas',
+          primary: true,
+          onPressed: _busy ? null : () => _edit('tasks', event: e),
+        ),
+      ],
+      _ => [
+        RoseTitle(
+          _clientName(e),
+          subtitle: '${_date(e['date'])} · ${_hours(e)}',
+        ),
+        _card(
+          '${e['location']}',
+          '${e['notes'] ?? ''}',
+          status: _eventStatus(e),
+        ),
+        _eventProgress(e),
+        _card(
+          '${e['packageName'] ?? 'Paket pernikahan'}',
+          'Estimasi ${rupiah(estimate(_db, e))}',
+          onTap: () => _open(id, 'estimate'),
+          action: 'Lihat rincian →',
+        ),
+        _card(
+          'Vendor acara',
+          '${related(_db, 'assignments', id).where((r) => r['status'] != 'Diganti').length} partner terhubung',
+          onTap: () => _open(id, 'vendors'),
+        ),
+        _card(
+          'Jadwal acara',
+          '${related(_db, 'schedules', id).length} kegiatan',
+          onTap: () => _open(id, 'schedules'),
+        ),
+        _card(
+          'Checklist persiapan',
+          'Lihat dan perbarui tugas persiapan.',
+          onTap: () => _open(id, 'tasks'),
+        ),
+        RoseAction(
+          'Ubah informasi acara',
+          onPressed: _busy ? null : () => _edit('events', old: e),
+        ),
+      ],
+    };
+  }
+
+  List<Widget> _schedulePage(RecordData e) => [
+    RoseTitle('Jadwal acara', subtitle: _context(e)),
+    RoseAction('Lihat checklist', onPressed: () => _open(e['id'], 'tasks')),
+    for (final r in _sorted(related(_db, 'schedules', e['id'])))
+      _card(
+        label(r),
+        '${_date(r['date'])} · ${_hours(r)}\n${r['location']}',
+        status: '${r['status']}',
+        onTap: () => _edit('schedules', old: r, event: e),
+      ),
+    if (related(_db, 'schedules', e['id']).isEmpty) _empty('Belum ada jadwal'),
+    RoseAction(
+      '+ Tambah kegiatan',
+      primary: true,
+      onPressed: _busy ? null : () => _edit('schedules', event: e),
+    ),
+    RoseAction(
+      'Pilih acara lain',
+      onPressed: () async {
+        final selected = await _choose(
+          'Pilih acara',
+          _sorted(rows(_db, 'events')),
+        );
+        if (mounted && selected != null) _open(selected['id'], 'schedules');
+      },
+    ),
+  ];
+
   List<Widget> _clientBody() {
     final view = _online ? _db : projection(_db, _role!);
-    final data = _sorted(rows(view, 'events'));
-    final event = recordById(view, 'events', _eventId);
-    if (event == null) {
+    final choices = _sorted(rows(view, 'events'));
+    final event =
+        recordById(view, 'events', _eventId) ??
+        (choices.isEmpty ? null : choices.first);
+    final name = '${view['name'] ?? 'Acara saya'}';
+    if (_clientSection == 'Bantuan') {
       return [
-        _hero(
-          'Ruang klien',
-          '${view['name'] ?? 'Acara saya'}',
-          'Lihat persiapan dan informasi yang dibagikan oleh Wedding Organizer.',
+        const RoseTitle(
+          'Hubungi Wedding Organizer',
+          subtitle: 'Bantuan untuk acara kalian',
         ),
-        _heading('Acara saya'),
-        if (data.isEmpty) _empty('Belum ada acara yang terhubung'),
-        for (final r in data)
-          _tile(
-            label(r),
-            '${_when(r)} · ${r['status']}',
-            onTap: () => _open(r['id']),
-          ),
+        _card(
+          'WOrganice Studio',
+          'Sampaikan pertanyaan melalui kanal WO yang diberikan saat pendaftaran.',
+        ),
+        RoseAction('Kembali ke acara', onPressed: () => _clientPage('Acara')),
       ];
     }
-    return [
-      _hero(
-        '${event['status']}',
-        label(event),
-        '${_when(event)}\n${event['location']}',
+    if (event == null) {
+      return [
+        const RoseTitle('Acara belum terhubung'),
+        const RoseFlower(),
+        _empty('Wedding Organizer akan menautkan acara ke akun'),
+        RoseAction('Hubungi WO', onPressed: () => _clientPage('Bantuan')),
+      ];
+    }
+    final context = '$name · ${'${event['id']}'.toUpperCase()}';
+    final tasks = rows(
+      event,
+      'tasks',
+    ).where((r) => r['status'] != 'Batal').toList();
+    final bar = _progress(
+      event['progress'] as int?,
+      amount(
+        event['taskComplete'] ??
+            tasks.where((r) => r['status'] == 'Selesai').length,
       ),
-      _heading('Paket dan estimasi'),
-      _tile(
-        '${event['packageName'] ?? 'Belum ada paket'}',
-        '${event['included'] ?? ''}\nTotal ${rupiah(event['estimate'])}',
-      ),
-      for (final r in rows(event, 'extras'))
-        _tile(label(r), rupiah(r['price'])),
-      _heading('Vendor'),
-      if (rows(event, 'vendors').isEmpty) _empty('Belum ada vendor'),
-      for (final r in rows(event, 'vendors'))
-        _tile(label(r), '${r['category']} · ${r['status']}'),
-      _heading('Jadwal'),
-      if (rows(event, 'schedules').isEmpty)
-        _empty('Belum ada jadwal yang dibagikan'),
-      for (final r in _sorted(rows(event, 'schedules')))
-        _tile(label(r), _summary('schedules', r)),
-      _heading(
-        event['progress'] == null
-            ? 'Progres belum tersedia'
-            : 'Progres persiapan ${event['progress']}%',
-      ),
-      if (event['progress'] != null)
-        LinearProgressIndicator(value: amount(event['progress']) / 100),
-      _heading('Checklist'),
-      if (rows(event, 'tasks').isEmpty)
-        _empty('Belum ada checklist yang dibagikan'),
-      for (final r in _sorted(rows(event, 'tasks')))
-        _tile(label(r), _summary('tasks', r)),
-    ];
+      amount(event['taskCount'] ?? tasks.length),
+    );
+    final help = RoseAction(
+      'Hubungi WO',
+      onPressed: () => _clientPage('Bantuan'),
+    );
+    return switch (_clientSection) {
+      'Paket' => [
+        RoseTitle('Paket pilihan kalian', subtitle: context),
+        const RoseInfo('Baca saja · Estimasi, bukan pembayaran.'),
+        _card(
+          '${event['packageName'] ?? 'Belum ada paket'}',
+          '${'${event['included'] ?? ''}'.replaceAll(', ', '\n')}\nHarga disepakati ${rupiah(event['agreed'])}',
+        ),
+        _card(
+          'Layanan tambahan',
+          rows(event, 'extras').isEmpty
+              ? 'Belum ada tambahan'
+              : rows(
+                  event,
+                  'extras',
+                ).map((r) => '${label(r)} ${rupiah(r['price'])}').join('\n'),
+        ),
+        _card('Total estimasi', rupiah(event['estimate'])),
+        const Padding(
+          padding: EdgeInsets.only(bottom: 16),
+          child: Text('Hubungi WO untuk membahas perubahan.', style: roseBody),
+        ),
+        help,
+      ],
+      'Persiapan' => [
+        RoseTitle('Persiapan hari bahagia', subtitle: context),
+        const RoseInfo('Baca saja · Diperbarui oleh Wedding Organizer.'),
+        bar,
+        _card(
+          'Jadwal terdekat',
+          rows(event, 'schedules').isEmpty
+              ? 'Belum ada jadwal yang dibagikan'
+              : _sorted(rows(event, 'schedules'))
+                    .map(
+                      (r) =>
+                          '${_date(r['date'])} · ${_hours(r)}\n${label(r)} · ${r['location']}',
+                    )
+                    .join('\n\n'),
+        ),
+        for (final r in _sorted(rows(event, 'tasks')))
+          _card(
+            label(r),
+            'Tenggat ${_date(r['date'])} · Progres ${r['status'] == 'Selesai' ? 100 : r['progress']}%',
+            status: '${r['status']}',
+          ),
+      ],
+      'Vendor' => [
+        RoseTitle('Partner hari kalian', subtitle: context),
+        for (final r in rows(event, 'vendors'))
+          _card(label(r), '${r['category']}', status: '${r['status']}'),
+        if (rows(event, 'vendors').isEmpty) _empty('Belum ada vendor'),
+        help,
+      ],
+      _ => [
+        RoseTitle('Menuju hari bahagia', subtitle: 'Selamat datang, $name'),
+        const RoseFlower(),
+        _card(
+          name,
+          '${_date(event['date'], full: true)}${_countdown(event['date'])}\n${event['location']}\n${_hours(event)}',
+          status: 'Baca saja',
+        ),
+        bar,
+        RoseAction(
+          'Lihat paket & estimasi',
+          onPressed: () => _clientPage('Paket'),
+        ),
+        RoseAction(
+          'Lihat partner acara',
+          onPressed: () => _clientPage('Vendor'),
+        ),
+        RoseAction(
+          'Lihat persiapan',
+          onPressed: () => _clientPage('Persiapan'),
+        ),
+        if (choices.length > 1)
+          RoseAction(
+            'Pilih acara lain',
+            onPressed: () async {
+              final choice = await _choose('Acara saya', choices);
+              if (mounted && choice != null) _open(choice['id']);
+            },
+          ),
+        help,
+      ],
+    };
   }
 }
 
@@ -826,10 +1219,12 @@ class RecordForm extends StatefulWidget {
     this.old,
     this.event,
     this.defaults,
+    required this.onNavigate,
   });
   final RecordData db;
   final String module;
   final RecordData? old, event, defaults;
+  final ValueChanged<int> onNavigate;
   @override
   State<RecordForm> createState() => _RecordFormState();
 }
@@ -852,6 +1247,11 @@ class _RecordFormState extends State<RecordForm> {
       ...?widget.defaults,
       ...?widget.old,
     };
+    if (module == 'clients') {
+      final parts = '${_data['name'] ?? ''}'.split(' & ');
+      _data['first'] ??= parts.first;
+      _data['second'] ??= parts.length > 1 ? parts.sublist(1).join(' & ') : '';
+    }
   }
 
   List<String> get _states => switch (module) {
@@ -874,11 +1274,19 @@ class _RecordFormState extends State<RecordForm> {
   }
 
   Widget _field(String key, String title, {TextInputType? type}) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: TextField(
-      controller: _control(key),
-      keyboardType: type,
-      decoration: InputDecoration(labelText: title),
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: roseLabel),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _control(key),
+          keyboardType: type,
+          style: roseBody.copyWith(color: roseInk),
+          decoration: InputDecoration(hintText: title.replaceAll(' *', '')),
+        ),
+      ],
     ),
   );
   Widget _date(String title) => Padding(
@@ -950,6 +1358,13 @@ class _RecordFormState extends State<RecordForm> {
     for (final e in _controllers.entries) {
       _data[e.key] = e.value.text.trim();
     }
+    if (module == 'clients') {
+      if ('${_data['first']}'.isEmpty || '${_data['second']}'.isEmpty) {
+        setState(() => _error = 'Isi kedua nama pasangan.');
+        return;
+      }
+      _data['name'] = '${_data['first']} & ${_data['second']}';
+    }
     if (module == 'tasks' && _data['status'] == 'Selesai') {
       _data['progress'] = 100;
     }
@@ -967,104 +1382,187 @@ class _RecordFormState extends State<RecordForm> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(
-      '${widget.old == null ? 'Tambah' : 'Ubah'} ${titles[module]!.toLowerCase()}',
-    ),
-    content: SizedBox(
-      width: 420,
-      child: SingleChildScrollView(
+  Widget build(BuildContext context) {
+    final title = switch (module) {
+      'clients' => 'Profil pasangan',
+      'events' => 'Detail acara pernikahan',
+      'packages' => 'Rincian paket',
+      'vendors' => 'Profil vendor',
+      'schedules' => 'Atur kegiatan',
+      'tasks' => 'Rincian tugas',
+      'assignments' => 'Tetapkan vendor',
+      _ => 'Tambah layanan',
+    };
+    final tab = switch (module) {
+      'packages' || 'extras' => 2,
+      'vendors' || 'assignments' => 3,
+      'schedules' || 'tasks' => 4,
+      _ => 1,
+    };
+    return Scaffold(
+      body: SafeArea(
         child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (module != 'assignments')
-              _field('name', module == 'clients' ? 'Nama pasangan' : 'Nama')
-            else
-              Text('${_data['name']} · ${_data['category']}'),
-            if (module == 'clients') ...[
-              _field('email', 'Email', type: TextInputType.emailAddress),
-              _field('contact', 'Nomor kontak', type: TextInputType.phone),
-            ],
-            if (module == 'events') ...[
-              if (widget.old == null)
-                _pick(
-                  'client',
-                  'Klien aktif',
-                  rows(widget.db, 'clients')
-                      .where((r) => r['status'] == 'Aktif')
-                      .map(
-                        (r) => DropdownMenuItem(
-                          value: r['id'] as String,
-                          child: Text(label(r)),
+            RoseHeader(
+              subtitle: 'RUANG ADMIN WO',
+              onBack: () => Navigator.pop(context),
+            ),
+            Expanded(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 600),
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
+                    children: [
+                      RoseTitle(
+                        title,
+                        subtitle: module == 'clients'
+                            ? 'Kolom * wajib diisi'
+                            : widget.event?['name'] as String?,
+                      ),
+                      if (module == 'clients') ...[
+                        _field('first', 'Nama pasangan 1 *'),
+                        _field('second', 'Nama pasangan 2 *'),
+                      ] else if (module != 'assignments')
+                        _field('name', switch (module) {
+                          'schedules' => 'Judul *',
+                          'tasks' => 'Nama tugas *',
+                          'extras' => 'Layanan *',
+                          'vendors' => 'Nama vendor *',
+                          'packages' => 'Nama paket *',
+                          _ => 'Nama acara *',
+                        })
+                      else
+                        RoseInfo('${_data['name']} · ${_data['category']}'),
+                      if (module == 'clients') ...[
+                        _field(
+                          'email',
+                          'Email kontak *',
+                          type: TextInputType.emailAddress,
                         ),
-                      )
-                      .toList(),
-                )
-              else
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Text(
-                    'Klien ${label(recordById(widget.db, 'clients', _data['client']))}',
+                        _field(
+                          'contact',
+                          'Nomor telepon *',
+                          type: TextInputType.phone,
+                        ),
+                      ],
+                      if (module == 'events') ...[
+                        if (widget.old == null)
+                          _pick(
+                            'client',
+                            'Klien aktif',
+                            rows(widget.db, 'clients')
+                                .where((r) => r['status'] == 'Aktif')
+                                .map(
+                                  (r) => DropdownMenuItem(
+                                    value: r['id'] as String,
+                                    child: Text(label(r)),
+                                  ),
+                                )
+                                .toList(),
+                          )
+                        else
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: Text(
+                              'Klien ${label(recordById(widget.db, 'clients', _data['client']))}',
+                            ),
+                          ),
+                      ],
+                      if (module == 'events' || module == 'schedules') ...[
+                        _date('Tanggal'),
+                        _time('start', 'Jam mulai'),
+                      ],
+                      if (module == 'events' || module == 'schedules') ...[
+                        _time('end', 'Jam selesai'),
+                        _field('location', 'Lokasi'),
+                      ],
+                      if (module == 'tasks') ...[
+                        _date('Tenggat'),
+                        _field(
+                          'progress',
+                          'Progres (0–100)',
+                          type: TextInputType.number,
+                        ),
+                      ],
+                      if (module == 'vendors') ...[
+                        _field('category', 'Kategori'),
+                        _field('contact', 'Kontak', type: TextInputType.phone),
+                      ],
+                      if ([
+                        'packages',
+                        'extras',
+                        'assignments',
+                      ].contains(module))
+                        _field(
+                          'price',
+                          'Nominal rupiah',
+                          type: TextInputType.number,
+                        ),
+                      if (module == 'packages')
+                        _field(
+                          'services',
+                          'Layanan termasuk, pisahkan dengan koma',
+                        ),
+                      if (module != 'clients' &&
+                          module != 'packages' &&
+                          module != 'schedules')
+                        _field(
+                          'notes',
+                          module == 'tasks' ? 'PIC atau keterangan' : 'Catatan',
+                        ),
+                      _pick(
+                        'status',
+                        'Status',
+                        _states
+                            .map(
+                              (s) => DropdownMenuItem(value: s, child: Text(s)),
+                            )
+                            .toList(),
+                      ),
+                      if (module == 'tasks' || module == 'schedules')
+                        CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Bagikan kepada klien'),
+                          value: _data['visible'] == true,
+                          onChanged: (v) =>
+                              setState(() => _data['visible'] = v),
+                        ),
+                      if (_error != null) RoseInfo(_error!),
+                      RoseAction(
+                        switch (module) {
+                          'clients' => 'Simpan profil',
+                          'events' => 'Simpan acara',
+                          'packages' => 'Simpan paket',
+                          'vendors' => 'Simpan vendor',
+                          'schedules' => 'Simpan kegiatan',
+                          'tasks' => 'Simpan tugas',
+                          'assignments' => 'Tetapkan vendor',
+                          _ => 'Simpan layanan',
+                        },
+                        primary: true,
+                        onPressed: _submit,
+                      ),
+                      RoseAction(
+                        'Batal',
+                        onPressed: () => Navigator.pop(context),
+                      ),
+                    ],
                   ),
                 ),
-            ],
-            if (module == 'events' || module == 'schedules') ...[
-              _date('Tanggal'),
-              _time('start', 'Jam mulai'),
-            ],
-            if (module == 'events' || module == 'schedules') ...[
-              _time('end', 'Jam selesai'),
-              _field('location', 'Lokasi'),
-            ],
-            if (module == 'tasks') ...[
-              _date('Tenggat'),
-              _field('progress', 'Progres (0–100)', type: TextInputType.number),
-            ],
-            if (module == 'vendors') ...[
-              _field('category', 'Kategori'),
-              _field('contact', 'Kontak', type: TextInputType.phone),
-            ],
-            if (['packages', 'extras', 'assignments'].contains(module))
-              _field('price', 'Nominal rupiah', type: TextInputType.number),
-            if (module == 'packages')
-              _field('services', 'Layanan termasuk, pisahkan dengan koma'),
-            if (module != 'clients' &&
-                module != 'packages' &&
-                module != 'schedules')
-              _field(
-                'notes',
-                module == 'tasks' ? 'PIC atau keterangan' : 'Catatan',
               ),
-            _pick(
-              'status',
-              'Status',
-              _states
-                  .map((s) => DropdownMenuItem(value: s, child: Text(s)))
-                  .toList(),
             ),
-            if (module == 'tasks' || module == 'schedules')
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Bagikan kepada klien'),
-                value: _data['visible'] == true,
-                onChanged: (v) => setState(() => _data['visible'] = v),
-              ),
-            if (_error != null)
-              Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
+            RoseNav(
+              labels: const ['Beranda', 'Klien', 'Paket', 'Vendor', 'Jadwal'],
+              active: tab,
+              onSelect: (index) {
+                Navigator.pop(context);
+                widget.onNavigate(index);
+              },
+            ),
           ],
         ),
       ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Batal'),
-      ),
-      FilledButton(onPressed: _submit, child: const Text('Simpan')),
-    ],
-  );
+    );
+  }
 }

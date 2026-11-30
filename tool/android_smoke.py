@@ -1,4 +1,5 @@
 import argparse
+import json
 import re
 import subprocess
 import time
@@ -16,11 +17,15 @@ def main():
     parser.add_argument('--adb', required=True)
     parser.add_argument('--apk', required=True)
     parser.add_argument('--evidence', type=Path, required=True)
+    parser.add_argument('--accounts', type=Path)
+    parser.add_argument('--rose', action='store_true')
     args = parser.parse_args()
     args.evidence.mkdir(parents=True, exist_ok=True)
 
     def adb(*command):
-        result = subprocess.run([args.adb, *command], capture_output=True, check=True, timeout=45)
+        result = subprocess.run([args.adb, *command], capture_output=True, timeout=45)
+        if result.returncode != 0:
+            raise RuntimeError(f'ADB {command[0]} failed with exit code {result.returncode}')
         return result.stdout
 
     def snapshot():
@@ -33,7 +38,7 @@ def main():
         return [n.attrib for n in root.iter('node') if n.get('package') == PACKAGE]
 
     def nodes_for(text, nodes):
-        return [n for n in nodes if text in n.get('text', '') or text in n.get('content-desc', '')]
+        return [n for n in nodes if text in ' '.join(n.get('text', '').split()) or text in ' '.join(n.get('content-desc', '').split())]
 
     def observe(text, retries=4):
         for _ in range(retries):
@@ -43,13 +48,15 @@ def main():
             time.sleep(.4)
         raise AssertionError(f'Expected WOrganice view to contain {text!r}')
 
+    def tap_node(node):
+        left, top, right, bottom = map(int, re.findall(r'\d+', node['bounds']))
+        adb('shell', 'input', 'tap', str((left + right)//2), str((top + bottom)//2))
+
     def tap(text):
         state = observe(text)
         eligible = nodes_for(text, state)
         exact = [n for n in eligible if text in (n.get('text'), n.get('content-desc'))]
-        node = (exact or eligible)[0]
-        left, top, right, bottom = map(int, re.findall(r'\d+', node['bounds']))
-        adb('shell', 'input', 'tap', str((left + right)//2), str((top + bottom)//2))
+        tap_node((exact or eligible)[0])
 
     def capture(name):
         (args.evidence / f'{name}.png').write_bytes(adb('exec-out', 'screencap', '-p'))
@@ -61,32 +68,71 @@ def main():
     print('PASS APK installed', flush=True)
     launch = adb('shell','am','start','-W','-n',ACTIVITY).decode().strip()
     assert 'Status: ok' in launch, launch
-    observe('Coba dengan data contoh')
+    observe('Selamat datang' if args.rose else 'Coba dengan data contoh')
     print('PASS app launched and demo entry appeared', flush=True)
     capture('android-01-login')
 
-    tap('Admin WO')
-    observe('Dashboard Admin')
+    admin_button = 'Masuk sebagai Admin • demo' if args.rose else 'Admin WO'
+    dashboard = 'Hari istimewa, tertata rapi.' if args.rose else 'Dashboard Admin'
+    event_a = 'Alya & Raka' if args.rose else 'Pernikahan Alya & Raka'
+    event_b = 'Nadia & Dimas' if args.rose else 'Pernikahan Nadia & Dimas'
+
+    def tap_client(role):
+        if args.rose:
+            tap('Masuk sebagai Klien • demo')
+        tap(role)
+
+    tap(admin_button)
+    observe(dashboard)
     capture('android-02-admin')
-    tap('Pernikahan Alya & Raka')
+    tap(event_a)
     observe('Rp12.500.000')
     print('PASS Admin opened event and saw expected Rp12.500.000 estimate', flush=True)
     capture('android-03-estimate')
 
     tap('Keluar')
-    tap('Klien Alya & Raka')
-    state = observe('Pernikahan Alya & Raka')
-    assert not nodes_for('Pernikahan Nadia & Dimas', state)
+    tap_client('Klien Alya & Raka')
+    state = observe(event_a)
+    assert not nodes_for(event_b, state)
     capture('android-04-client-a')
+    if args.rose:
+        for tab, title in [('Paket','Paket pilihan kalian'),('Persiapan','Persiapan hari bahagia'),('Vendor','Partner hari kalian')]:
+            tap(tab)
+            observe(title)
+            capture('android-client-' + tab.lower())
+        print('PASS separate client package, preparation, and vendor screens', flush=True)
     tap('Keluar')
-    tap('Klien Nadia & Dimas')
-    state = observe('Pernikahan Nadia & Dimas')
-    assert not nodes_for('Pernikahan Alya & Raka', state)
+    tap_client('Klien Nadia & Dimas')
+    state = observe(event_b)
+    assert not nodes_for(event_a, state)
     print('PASS sample clients saw different linked events', flush=True)
     capture('android-05-client-b')
     tap('Keluar')
-    tap('Admin WO')
-    observe('Dashboard Admin')
+
+    if args.accounts:
+        accounts = json.loads(args.accounts.read_text(encoding='utf-8'))
+        for role, expected in [
+            ('admin', dashboard),
+            ('c1', event_a),
+            ('c2', event_b),
+        ]:
+            screen = observe('Masuk ke Firebase')
+            fields = [n for n in screen if n.get('class') == 'android.widget.EditText']
+            assert len(fields) == 2, 'Expected two Firebase login fields'
+            for field, value in zip(fields, [accounts[role]['email'], accounts[role]['password']]):
+                tap_node(field)
+                adb('shell', 'input', 'text', value)
+            adb('shell','input','keyevent','4')
+            tap('Masuk ke Firebase')
+            state = observe(expected, retries=7)
+            role_header = 'RUANG ADMIN WO' if role == 'admin' else 'RUANG KLIEN'
+            assert nodes_for(role_header if args.rose else 'Firebase', state), 'Expected signed-in workspace'
+            print(f'PASS Android Firebase login and expected workspace for {role}', flush=True)
+            capture(f'android-firebase-{role}')
+            tap('Keluar')
+
+    tap(admin_button)
+    observe(dashboard)
     print('PASS returned to Admin dashboard for presentation', flush=True)
 
 
